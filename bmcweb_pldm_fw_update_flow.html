@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>bmcweb + PLDM Firmware Update Flow</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --soft: #f6f8fa;
+      --accent: #0969da;
+      --warn: #d1242f;
+      --ok: #1a7f37;
+      --code: #24292f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family:
+        -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC",
+        "Microsoft JhengHei", Arial, sans-serif;
+      line-height: 1.62;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 28px 56px;
+    }
+
+    header {
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 34px 0 12px;
+      font-size: 22px;
+      line-height: 1.3;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 24px 0 8px;
+      font-size: 17px;
+      line-height: 1.35;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 10px 0;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code,
+    pre {
+      font-family:
+        ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+        monospace;
+      color: var(--code);
+    }
+
+    code {
+      padding: 0.12em 0.3em;
+      background: var(--soft);
+      border-radius: 4px;
+      font-size: 0.92em;
+    }
+
+    pre {
+      margin: 12px 0 18px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    pre code {
+      padding: 0;
+      background: transparent;
+      border-radius: 0;
+      font-size: inherit;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 22px;
+      font-size: 14px;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--border);
+      padding: 9px 10px;
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      background: var(--soft);
+      font-weight: 650;
+    }
+
+    ul,
+    ol {
+      padding-left: 24px;
+    }
+
+    li {
+      margin: 5px 0;
+    }
+
+    .lead {
+      max-width: 860px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .toc {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px 18px;
+      margin: 18px 0 8px;
+      padding: 14px 16px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .toc a {
+      display: block;
+      color: var(--text);
+    }
+
+    .note,
+    .warning,
+    .source-note {
+      margin: 14px 0 18px;
+      padding: 12px 14px;
+      border-left: 4px solid var(--accent);
+      background: var(--soft);
+    }
+
+    .warning {
+      border-left-color: var(--warn);
+      background: #fff8f8;
+    }
+
+    .source-note {
+      border-left-color: var(--ok);
+      background: #f3faf5;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #fff;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin: 14px 0 22px;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      background: #fff;
+    }
+
+    .panel h3 {
+      margin-top: 0;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .diagram {
+      margin: 16px 0 22px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      overflow-x: auto;
+    }
+
+    .diagram svg {
+      display: block;
+      min-width: 920px;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .box {
+      fill: #ffffff;
+      stroke: #8c959f;
+      stroke-width: 1.4;
+      rx: 6;
+    }
+
+    .box-blue {
+      fill: #f0f6ff;
+      stroke: #0969da;
+    }
+
+    .box-green {
+      fill: #dafbe1;
+      stroke: #1a7f37;
+    }
+
+    .box-warn {
+      fill: #fff8c5;
+      stroke: #9a6700;
+    }
+
+    .arrow {
+      stroke: #57606a;
+      stroke-width: 1.6;
+      fill: none;
+      marker-end: url(#arrowhead);
+    }
+
+    .svg-title {
+      fill: #1f2328;
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    .svg-subtitle {
+      fill: #57606a;
+      font-size: 12px;
+    }
+
+    @media (max-width: 720px) {
+      main {
+        padding: 22px 16px 42px;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      h2 {
+        font-size: 20px;
+      }
+
+      table {
+        display: block;
+        overflow-x: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>bmcweb + PLDM Device Firmware Update Flow</h1>
+    <p class="lead">
+      本文件整理 Snow OpenBMC 目前 bmcweb、D-Bus software interfaces、pldmd
+      fw-update manager 與 PLDM device 之間的 firmware update 流程。重點放在
+      Redfish upload 如何被路由到 D-Bus、pldmd 如何決定實際更新哪些 EID、
+      以及 Task / Activation 狀態如何回報。
+    </p>
+    <div class="toc">
+      <a href="#roles">1. 系統角色</a>
+      <a href="#inventory">2. Inventory 建立</a>
+      <a href="#redfish">3. Redfish 入口</a>
+      <a href="#routing">4. bmcweb 路由</a>
+      <a href="#matching">5. Package Matching</a>
+      <a href="#runtime">6. 執行期流程</a>
+      <a href="#task">7. Task / Activation</a>
+      <a href="#failure">8. 錯誤與邊界條件</a>
+      <a href="#debug">9. Debug 指令</a>
+      <a href="#source-map">10. Source Map</a>
+    </div>
+  </header>
+
+  <section id="roles">
+    <h2>1. 系統角色</h2>
+    <pre><code>User / WebUI
+  -> HTTP Redfish
+  -> bmcweb
+  -> D-Bus software interfaces
+  -> pldmd fw-update manager
+  -> MCTP
+  -> PLDM firmware device</code></pre>
+
+    <table>
+      <tr>
+        <th>元件</th>
+        <th>責任</th>
+      </tr>
+      <tr>
+        <td><code>bmcweb</code></td>
+        <td>
+          提供 Redfish <code>UpdateService</code> API、解析 multipart upload、
+          依 <code>Targets</code> 決定 D-Bus 呼叫入口，並建立 Redfish Task 追蹤結果。
+        </td>
+      </tr>
+      <tr>
+        <td><code>pldmd</code></td>
+        <td>
+          建立 PLDM firmware inventory D-Bus object、解析 PLDM firmware package、
+          執行 PLDM fw-update protocol，並更新 D-Bus Activation 狀態。
+        </td>
+      </tr>
+      <tr>
+        <td>PLDM device</td>
+        <td>
+          透過 MCTP 接收 PLDM firmware update command，例如
+          <code>RequestUpdate</code>、<code>PassComponentTable</code>、
+          <code>UpdateComponent</code> 與 <code>ActivateFirmware</code>。
+        </td>
+      </tr>
+    </table>
+  </section>
+
+  <section id="inventory">
+    <h2>2. Inventory 建立</h2>
+    <p>
+      pldmd 在 MCTP endpoint discovery 後，透過 PLDM command 取得 firmware device
+      的 descriptor、component version 與 component 能力，然後建立 D-Bus software object。
+    </p>
+
+    <pre><code>MCTP endpoint discovered
+  -> pldmd InventoryManager
+  -> QueryDeviceIdentifiers
+  -> GetFirmwareParameters
+  -> create FirmwareInventory D-Bus object
+  -> bmcweb exposes it as Redfish FirmwareInventory</code></pre>
+
+    <table>
+      <tr>
+        <th>D-Bus object</th>
+        <th>介面</th>
+        <th>用途</th>
+      </tr>
+      <tr>
+        <td><code>/xyz/openbmc_project/software/pldm</code></td>
+        <td><code>xyz.openbmc_project.Software.MultipartUpdate</code></td>
+        <td>No-Target update 的全域 PLDM update 入口。</td>
+      </tr>
+      <tr>
+        <td><code>/xyz/openbmc_project/software/&lt;boardName&gt;_&lt;softwareName&gt;_&lt;swId&gt;</code></td>
+        <td>
+          <code>xyz.openbmc_project.Software.Version</code><br>
+          <code>xyz.openbmc_project.Software.Update</code><br>
+          <code>xyz.openbmc_project.Association.Definitions</code>
+        </td>
+        <td>
+          每個 PLDM firmware component 對應的 inventory object。bmcweb 會將它列在
+          <code>/redfish/v1/UpdateService/FirmwareInventory</code>。
+        </td>
+      </tr>
+    </table>
+
+    <div class="note">
+      Inventory object path 的 <code>swId</code> 來自
+      <code>utils::generateSwId()</code>，目前實作為 <code>random() % 10000</code>。
+      update 執行期間建立的 Activation object path 則使用
+      <code>UpdateManager::getSwId()</code>，也就是秒級 Unix timestamp。這兩種 ID
+      名稱相同但來源不同。
+    </div>
+  </section>
+
+  <section id="redfish">
+    <h2>3. Redfish 入口</h2>
+    <p>
+      WebUI 或 client 使用 multipart form 上傳 PLDM firmware package 到
+      <code>/redfish/v1/UpdateService/update-multipart</code>。
+      bmcweb 只解析兩個 form 欄位：
+    </p>
+
+    <table>
+      <tr>
+        <th>Form 欄位</th>
+        <th>內容</th>
+      </tr>
+      <tr>
+        <td><code>UpdateParameters</code></td>
+        <td>
+          JSON string。可包含 <code>Targets</code> 與
+          <code>@Redfish.OperationApplyTime</code>。
+        </td>
+      </tr>
+      <tr>
+        <td><code>UpdateFile</code></td>
+        <td>PLDM firmware package binary。</td>
+      </tr>
+    </table>
+
+    <h3>取得 PLDM FirmwareInventory ID</h3>
+    <pre><code>curl -k -u root:0penBmc \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService/FirmwareInventory
+
+curl -k -u root:0penBmc \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService/FirmwareInventory/&lt;id&gt;</code></pre>
+
+    <p>
+      PLDM device 通常會落在 WebUI 的 <span class="tag">Other Firmware</span>。
+      判斷條件是 <code>Updateable=true</code>，且 <code>RelatedItem</code>
+      不屬於 BMC 或 BIOS。
+    </p>
+
+    <h3>Targeted update 範例</h3>
+    <pre><code>curl -k -u root:0penBmc \
+  -F 'UpdateParameters={"Targets":["/redfish/v1/UpdateService/FirmwareInventory/&lt;id&gt;"]};type=application/json' \
+  -F 'UpdateFile=@pldm_fw.pkg;type=application/octet-stream' \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService/update-multipart</code></pre>
+
+    <h3>No-Target update 範例</h3>
+    <pre><code>curl -k -u root:0penBmc \
+  -F 'UpdateParameters={};type=application/json' \
+  -F 'UpdateFile=@pldm_fw.pkg;type=application/octet-stream' \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService/update-multipart</code></pre>
+
+    <div class="note">
+      <code>Targets</code> 最多只能有一個。超過一個時，bmcweb 會回
+      <code>propertyValueFormatError</code>。
+    </div>
+
+    <div class="note">
+      bmcweb 會接受 <code>@Redfish.OperationApplyTime</code>，預設為
+      <code>Immediate</code>，並傳給 D-Bus <code>StartUpdate(fd, applyTime)</code>。
+      目前 PLDM 端的 <code>FirmwareUpdate::startUpdate()</code> 與
+      <code>Update::startUpdate()</code> 沒有實際使用 applyTime。
+    </div>
+  </section>
+
+  <section id="routing">
+    <h2>4. bmcweb 路由</h2>
+    <p>
+      bmcweb 的核心工作是把 Redfish upload 轉成 D-Bus method call。
+      <code>Targets</code> 是否存在，決定呼叫哪一種 D-Bus object。
+    </p>
+
+    <h3>Redfish upload 如何轉成 D-Bus StartUpdate</h3>
+    <p>
+      bmcweb 收到 <code>POST /redfish/v1/UpdateService/update-multipart</code>
+      後，不會直接解析 PLDM package 或更新 device。它會解析 Redfish multipart
+      body，將 <code>UpdateFile</code> 寫入 memory file descriptor，然後用 D-Bus
+      method call 將 fd 和 applyTime 交給 pldmd。
+    </p>
+
+    <div class="diagram" aria-label="Redfish upload to D-Bus StartUpdate flow">
+      <svg viewBox="0 0 980 300" role="img">
+        <defs>
+          <marker id="arrowhead" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#57606a"></path>
+          </marker>
+        </defs>
+
+        <rect class="box box-blue" x="24" y="44" width="170" height="76"></rect>
+        <text class="svg-title" x="109" y="74" text-anchor="middle">Redfish Client</text>
+        <text class="svg-subtitle" x="109" y="96" text-anchor="middle">multipart/form-data</text>
+
+        <line class="arrow" x1="194" y1="82" x2="250" y2="82"></line>
+
+        <rect class="box" x="250" y="36" width="190" height="92"></rect>
+        <text class="svg-title" x="345" y="66" text-anchor="middle">bmcweb</text>
+        <text class="svg-subtitle" x="345" y="88" text-anchor="middle">parse UpdateParameters</text>
+        <text class="svg-subtitle" x="345" y="108" text-anchor="middle">extract UpdateFile</text>
+
+        <line class="arrow" x1="345" y1="128" x2="345" y2="168"></line>
+
+        <rect class="box box-warn" x="250" y="168" width="190" height="80"></rect>
+        <text class="svg-title" x="345" y="198" text-anchor="middle">memfd</text>
+        <text class="svg-subtitle" x="345" y="220" text-anchor="middle">MemoryFileDescriptor</text>
+        <text class="svg-subtitle" x="345" y="238" text-anchor="middle">write + rewind</text>
+
+        <line class="arrow" x1="440" y1="208" x2="510" y2="208"></line>
+
+        <rect class="box box-blue" x="510" y="168" width="190" height="80"></rect>
+        <text class="svg-title" x="605" y="198" text-anchor="middle">D-Bus call</text>
+        <text class="svg-subtitle" x="605" y="220" text-anchor="middle">StartUpdate(fd, applyTime)</text>
+
+        <line class="arrow" x1="700" y1="208" x2="770" y2="208"></line>
+
+        <rect class="box box-green" x="770" y="168" width="180" height="80"></rect>
+        <text class="svg-title" x="860" y="198" text-anchor="middle">pldmd</text>
+        <text class="svg-subtitle" x="860" y="220" text-anchor="middle">read(fd)</text>
+        <text class="svg-subtitle" x="860" y="238" text-anchor="middle">processStreamDefer()</text>
+
+        <line class="arrow" x1="605" y1="168" x2="605" y2="120"></line>
+
+        <rect class="box" x="510" y="36" width="190" height="92"></rect>
+        <text class="svg-title" x="605" y="64" text-anchor="middle">Targets routing</text>
+        <text class="svg-subtitle" x="605" y="86" text-anchor="middle">empty: MultipartUpdate</text>
+        <text class="svg-subtitle" x="605" y="106" text-anchor="middle">set: Software.Update</text>
+
+        <line class="arrow" x1="700" y1="82" x2="770" y2="82"></line>
+
+        <rect class="box" x="770" y="36" width="180" height="92"></rect>
+        <text class="svg-title" x="860" y="64" text-anchor="middle">D-Bus object</text>
+        <text class="svg-subtitle" x="860" y="86" text-anchor="middle">/software/pldm</text>
+        <text class="svg-subtitle" x="860" y="106" text-anchor="middle">or inventory object</text>
+      </svg>
+    </div>
+
+    <table>
+      <tr>
+        <th>步驟</th>
+        <th>bmcweb 行為</th>
+        <th>目的</th>
+      </tr>
+      <tr>
+        <td>1</td>
+        <td>
+          解析 multipart form 的 <code>UpdateParameters</code> 與
+          <code>UpdateFile</code>。
+        </td>
+        <td>取得 Redfish 參數與 PLDM firmware package binary。</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>建立 <code>MemoryFileDescriptor("update-image")</code>。</td>
+        <td>準備用 D-Bus <code>unix_fd</code> 傳遞 image。</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>將 <code>UpdateFile</code> 寫入 memfd，然後 rewind。</td>
+        <td>讓 pldmd 從 fd 開頭讀取完整 package。</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>依 <code>Targets</code> 選擇 D-Bus object。</td>
+        <td>決定呼叫全域 <code>MultipartUpdate</code> 或指定 inventory object 的 <code>Software.Update</code>。</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>呼叫 <code>StartUpdate(fd, applyTime)</code>。</td>
+        <td>把更新要求與 image fd 交給 pldmd。</td>
+      </tr>
+    </table>
+
+    <pre><code>D-Bus method call:
+
+StartUpdate(
+  unix_fd image,
+  RequestedApplyTime applyTime
+)</code></pre>
+
+    <p>
+      pldmd 端的 <code>StartUpdate()</code> 收到 fd 後，會用 <code>read()</code>
+      將 firmware image 讀入 stream，再呼叫
+      <code>UpdateManager::processStreamDefer()</code> 進入後續處理。
+    </p>
+
+    <table>
+      <tr>
+        <th>情境</th>
+        <th>bmcweb 查找方式</th>
+        <th>D-Bus 呼叫</th>
+      </tr>
+      <tr>
+        <td>No-Target update</td>
+        <td>
+          <code>getSubTree("/xyz/openbmc_project/software", Software.MultipartUpdate)</code>。
+          必須剛好找到一個 object。
+        </td>
+        <td>
+          <code>/xyz/openbmc_project/software/pldm</code><br>
+          <code>Software.MultipartUpdate.StartUpdate(fd, applyTime)</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Targeted update</td>
+        <td>
+          解析 <code>Targets[0]</code> 的 FirmwareInventory ID，掃描
+          <code>Software.Version</code> object，以 object filename 比對該 ID。
+        </td>
+        <td>
+          <code>&lt;inventory object&gt;</code><br>
+          <code>Software.Update.StartUpdate(fd, applyTime)</code>
+        </td>
+      </tr>
+    </table>
+
+    <pre><code>Redfish multipart upload
+  -> extract UpdateParameters and UpdateFile
+  -> write image to memfd
+  -> if Targets empty:
+       call Software.MultipartUpdate.StartUpdate()
+     else:
+       call target object's Software.Update.StartUpdate()
+  -> StartUpdate returns activation object path
+  -> bmcweb creates Redfish Task</code></pre>
+  </section>
+
+  <section id="matching">
+    <h2>5. Package Matching</h2>
+    <p>
+      Redfish <code>Targets</code> 只決定 D-Bus 入口。pldmd 收到 package 後，
+      真正決定更新哪些 PLDM EID 的邏輯是
+      <code>UpdateManager::associatePkgToDevices()</code>。
+    </p>
+
+    <pre><code>descriptorMap from discovered devices
+  EID 10 -> [VendorID, DeviceID, ...]
+  EID 20 -> [VendorID, DeviceID, ...]
+
+Firmware Device ID Records from PLDM package
+  Record 0 -> [VendorID, DeviceID]
+
+For each package record and each discovered EID:
+  if device descriptors include all package descriptors:
+      add EID to update list</code></pre>
+
+    <div class="warning">
+      Targeted update 是 D-Bus 入口 targeted，不是最終裝置集合 targeted。
+      即使 Redfish <code>Targets</code> 指定一個 FirmwareInventory object，
+      pldmd 仍會用 package descriptor 掃描所有已探索的 PLDM device。
+      若 package descriptor 同時符合多個 EID，這些 EID 都會被更新。
+    </div>
+  </section>
+
+  <section id="runtime">
+    <h2>6. 執行期流程</h2>
+    <h3>Targeted update</h3>
+    <pre><code>Client / WebUI
+  -> POST /redfish/v1/UpdateService/update-multipart
+  -> bmcweb processUpdateRequest()
+  -> getSwInfo() finds FirmwareInventory object
+  -> Software.Update.StartUpdate(fd, applyTime)
+  -> pldmd FirmwareUpdate::startUpdate()
+  -> UpdateManager::processStreamDefer()
+  -> returns /xyz/openbmc_project/software/&lt;timestamp&gt;
+  -> bmcweb creates Redfish Task
+  -> pldmd processStream()
+  -> associatePkgToDevices()
+  -> DeviceUpdater per matched EID
+  -> PLDM fw-update command sequence
+  -> updateDeviceCompletion()
+  -> Activation=Active or Failed</code></pre>
+
+    <h3>No-Target update</h3>
+    <pre><code>Client / WebUI
+  -> POST /redfish/v1/UpdateService/update-multipart
+  -> bmcweb processUpdateRequest()
+  -> find exactly one Software.MultipartUpdate object
+  -> /xyz/openbmc_project/software/pldm StartUpdate(fd, applyTime)
+  -> pldmd Update::startUpdate()
+  -> UpdateManager::processStreamDefer()
+  -> subsequent flow is same as targeted update after processStream()</code></pre>
+
+    <h3>PLDM fw-update command sequence</h3>
+    <pre><code>RequestUpdate
+  -> PassComponentTable
+  -> UpdateComponent
+  -> RequestFirmwareData / TransferComplete
+  -> VerifyComplete
+  -> ApplyComplete
+  -> ActivateFirmware</code></pre>
+
+    <p>
+      全部 matched devices 成功後，pldmd 將 Activation 設為 <code>Active</code>，
+      執行 post-update callback，並透過 <code>refreshFirmwareVersion(eid)</code>
+      重新查詢 firmware version。任一 device 失敗時，Activation 設為
+      <code>Failed</code>。
+    </p>
+  </section>
+
+  <section id="task">
+    <h2>7. Task / Activation</h2>
+    <p>
+      <code>StartUpdate()</code> 回傳 update 期間建立的 D-Bus object path，例如：
+    </p>
+
+    <pre><code>/xyz/openbmc_project/software/&lt;timestamp&gt;</code></pre>
+
+    <p>
+      bmcweb 對該 path 建立 Redfish Task，並監聽
+      <code>org.freedesktop.DBus.Properties.PropertiesChanged</code>。
+    </p>
+
+    <table>
+      <tr>
+        <th>D-Bus event</th>
+        <th>Redfish Task 行為</th>
+      </tr>
+      <tr>
+        <td><code>Activation=Active</code></td>
+        <td>Task state 設為 <code>Completed</code>。</td>
+      </tr>
+      <tr>
+        <td><code>Activation=Failed</code> 或 <code>Activation=Invalid</code></td>
+        <td>Task state 設為 <code>Exception</code>，status 設為 <code>Warning</code>。</td>
+      </tr>
+      <tr>
+        <td><code>Activation=Staged</code></td>
+        <td>Task state 設為 <code>Stopping</code>，message 使用 <code>TaskPaused</code>。</td>
+      </tr>
+      <tr>
+        <td><code>ActivationProgress.Progress=N</code></td>
+        <td>更新 Task <code>PercentComplete</code>，並延長 Task timer。</td>
+      </tr>
+    </table>
+  </section>
+
+  <section id="failure">
+    <h2>8. 錯誤與邊界條件</h2>
+    <table>
+      <tr>
+        <th>情境</th>
+        <th>來源</th>
+        <th>行為</th>
+      </tr>
+      <tr>
+        <td><code>Targets</code> 超過一個</td>
+        <td>bmcweb <code>processUpdateParameters()</code></td>
+        <td>回 <code>propertyValueFormatError</code>。</td>
+      </tr>
+      <tr>
+        <td><code>Targets</code> 格式不是可接受的 Redfish URI</td>
+        <td>bmcweb <code>processUrl()</code></td>
+        <td>回 <code>propertyValueFormatError</code>。</td>
+      </tr>
+      <tr>
+        <td>Target ID 找不到對應 Software.Version object</td>
+        <td>bmcweb <code>getSwInfo()</code></td>
+        <td>回 <code>propertyValueFormatError</code>。</td>
+      </tr>
+      <tr>
+        <td>No-Target 找不到或找到多個 MultipartUpdate object</td>
+        <td>bmcweb <code>handleMultipartManagerUpdate()</code></td>
+        <td>回 internal error。</td>
+      </tr>
+      <tr>
+        <td>沒有已探索 PLDM device</td>
+        <td>pldmd <code>processStreamDefer()</code></td>
+        <td>throw <code>Unavailable</code>。</td>
+      </tr>
+      <tr>
+        <td>PLDM package header 無效</td>
+        <td>pldmd <code>processStream()</code></td>
+        <td>建立 <code>Activation=Invalid</code>，throw <code>InvalidImage</code>。</td>
+      </tr>
+      <tr>
+        <td>package descriptor 無匹配裝置</td>
+        <td>pldmd <code>associatePkgToDevices()</code> 後</td>
+        <td>建立 <code>Activation=Invalid</code>，throw <code>Incompatible</code>。</td>
+      </tr>
+      <tr>
+        <td>No-Target update 進行中再次更新</td>
+        <td>pldmd <code>Update::startUpdate()</code></td>
+        <td>若目前 <code>Activation=Activating</code>，throw <code>Unavailable</code>。</td>
+      </tr>
+      <tr>
+        <td>Targeted update 進行中再次更新</td>
+        <td>pldmd <code>FirmwareUpdate::startUpdate()</code></td>
+        <td>目前沒有 activation guard，會再次進入 <code>processStreamDefer()</code>。</td>
+      </tr>
+      <tr>
+        <td>inotify package update 進行中再次處理 package</td>
+        <td>pldmd <code>processPackage()</code></td>
+        <td>刪除新 package，return <code>-1</code>。</td>
+      </tr>
+      <tr>
+        <td>任一 device update 失敗</td>
+        <td>pldmd <code>updateDeviceCompletion()</code></td>
+        <td>設定 <code>Activation=Failed</code>。</td>
+      </tr>
+      <tr>
+        <td>全部 device update 成功</td>
+        <td>pldmd <code>updateDeviceCompletion()</code></td>
+        <td>設定 <code>Activation=Active</code>，刷新 firmware version。</td>
+      </tr>
+    </table>
+
+    <div class="note">
+      <code>processStreamDefer()</code> 本身沒有檢查是否已有 update 正在進行；
+      重複更新保護取決於呼叫它之前的入口實作。
+    </div>
+  </section>
+
+  <section id="debug">
+    <h2>9. Debug 指令</h2>
+    <h3>Redfish</h3>
+    <pre><code>curl -k -u root:0penBmc \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService
+
+curl -k -u root:0penBmc \
+  https://&lt;bmc&gt;/redfish/v1/UpdateService/FirmwareInventory
+
+curl -k -u root:0penBmc \
+  https://&lt;bmc&gt;/redfish/v1/TaskService/Tasks/&lt;task-id&gt;</code></pre>
+
+    <h3>D-Bus</h3>
+    <pre><code>busctl tree xyz.openbmc_project.PLDM /xyz/openbmc_project/software
+
+busctl introspect \
+  xyz.openbmc_project.PLDM \
+  /xyz/openbmc_project/software/pldm
+
+busctl call xyz.openbmc_project.ObjectMapper \
+  /xyz/openbmc_project/object_mapper \
+  xyz.openbmc_project.ObjectMapper GetSubTree \
+  sias /xyz/openbmc_project/software 0 1 xyz.openbmc_project.Software.Version</code></pre>
+
+    <h3>Logs</h3>
+    <pre><code>journalctl -u bmcweb -f
+journalctl -u pldmd -f</code></pre>
+  </section>
+
+  <section id="source-map">
+    <h2>10. Source Map</h2>
+    <p class="small">
+      路徑以 Snow workspace 為基準。bmcweb source 目前位於 BitBake workdir，
+      不在 <code>workspace/sources/bmcweb</code>。
+    </p>
+
+    <table>
+      <tr>
+        <th>主題</th>
+        <th>Source</th>
+        <th>重點函式</th>
+      </tr>
+      <tr>
+        <td>bmcweb multipart update</td>
+        <td><code>snow-openbmc/build/ast2700-a1/tmp/work/cortexa35-openbmc-linux/bmcweb/1.0+git/sources/bmcweb-1.0+git/redfish-core/lib/update_service.hpp</code></td>
+        <td>
+          <code>processUpdateParameters()</code>,
+          <code>extractMultipartUpdateParameters()</code>,
+          <code>processUpdateRequest()</code>,
+          <code>handleMultipartManagerUpdate()</code>,
+          <code>handleStartUpdate()</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Updateable 判斷</td>
+        <td><code>snow-openbmc/build/ast2700-a1/tmp/work/cortexa35-openbmc-linux/bmcweb/1.0+git/sources/bmcweb-1.0+git/redfish-core/include/utils/sw_utils.hpp</code></td>
+        <td><code>getSwUpdatableStatus()</code>, <code>handleUpdateableObject()</code></td>
+      </tr>
+      <tr>
+        <td>PLDM global MultipartUpdate</td>
+        <td><code>snow-openbmc/build/ast2700-a1/workspace/sources/pldm/fw-update/update.cpp</code></td>
+        <td><code>Update::startUpdate()</code></td>
+      </tr>
+      <tr>
+        <td>PLDM targeted Software.Update</td>
+        <td><code>snow-openbmc/build/ast2700-a1/workspace/sources/pldm/fw-update/firmware_inventory.cpp</code></td>
+        <td><code>FirmwareUpdate::startUpdate()</code></td>
+      </tr>
+      <tr>
+        <td>PLDM package parsing and matching</td>
+        <td><code>snow-openbmc/build/ast2700-a1/workspace/sources/pldm/fw-update/update_manager.cpp</code></td>
+        <td>
+          <code>processStreamDefer()</code>,
+          <code>processStream()</code>,
+          <code>associatePkgToDevices()</code>,
+          <code>updateDeviceCompletion()</code>
+        </td>
+      </tr>
+      <tr>
+        <td>FirmwareInventory object 建立</td>
+        <td><code>snow-openbmc/build/ast2700-a1/workspace/sources/pldm/fw-update/firmware_inventory_manager.cpp</code></td>
+        <td><code>FirmwareInventoryManager::createFirmwareEntry()</code></td>
+      </tr>
+      <tr>
+        <td>Firmware version refresh</td>
+        <td><code>snow-openbmc/build/ast2700-a1/workspace/sources/pldm/fw-update/inventory_manager.cpp</code></td>
+        <td><code>InventoryManager::refreshFirmwareVersion()</code></td>
+      </tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>
